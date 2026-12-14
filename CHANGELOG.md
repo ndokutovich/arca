@@ -6,6 +6,24 @@ The version numbers are small and the releases are close together because
 this was written quickly and corrected often; several of them exist only
 because a review found something that had already shipped.
 
+## 0.16.0 — 2026-12-14
+
+### Added
+
+- **ChatGPT export import.** `arca import <export.zip>` folds a ChatGPT data
+  export into the vault. `conversations.json` stores each chat as a tree —
+  editing a prompt forks it — so the importer follows `current_node` back
+  through `parent` to the root and writes only that branch, as
+  `chatgpt-web/<conversation-id>.jsonl` with `source = 'chatgpt'`. Image
+  attachments in `multimodal_text` become `[image: <name>]` markers named from
+  `conversation_asset_file_names.json`; `thoughts` and the "Worked for Ns"
+  `reasoning_recap` entries are dropped. Idempotent by byte comparison, like
+  the claude.ai importer. `arca import` picks the importer from the path: one
+  zip is ChatGPT, a directory of zips is claude.ai, and an extracted directory
+  is told apart by the shape of its `conversations.json`.
+- `lib/json-stream.js` — the streaming JSON-array reader the claude.ai importer
+  had privately, now shared, plus `conversationsKind()` for the format sniff.
+
 ## 0.15.0 — 2026-11-14
 
 ### Added
