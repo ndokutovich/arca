@@ -16,7 +16,8 @@
     "import:claude-ai": "node import-claude-ai.js",
     "restore": "node cli.js restore",
     "install:claude": "node cli.js install",
-    "resurrect": "node cli.js resurrect"
+    "resurrect": "node cli.js resurrect",
+    "import:chatgpt": "node import-chatgpt.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
@@ -57,6 +58,7 @@
     "index-incremental.js",
     "backfill.js",
     "import-claude-ai.js",
+    "import-chatgpt.js",
     "build-entities.js",
     "build-kg.js",
     "build-threads.js",

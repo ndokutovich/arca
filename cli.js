@@ -25,7 +25,26 @@ const lazy = {
   install: () => import('./lib/install.js'),
   resurrect: () => import('./lib/resurrect.js'),
   importer: () => import('./import-claude-ai.js'),
+  chatgptImporter: () => import('./import-chatgpt.js'),
+  jsonStream: () => import('./lib/json-stream.js'),
 };
+
+// Which importer a path belongs to: one zip is a ChatGPT export (claude.ai
+// arrives as a directory of zips), and an extracted directory is told apart by
+// the shape of its conversations.json.
+async function exportKind(src) {
+  let stat;
+  try { stat = fs.statSync(src); } catch (_) { return 'claude-ai'; }
+  if (stat.isFile()) return 'chatgpt';
+  const conv = nodePath.join(src, 'conversations.json');
+  if (!fs.existsSync(conv)) return 'claude-ai';
+  try {
+    const { conversationsKind } = await lazy.jsonStream();
+    return conversationsKind(conv) === 'chatgpt' ? 'chatgpt' : 'claude-ai';
+  } catch (_) {
+    return 'claude-ai';
+  }
+}
 
 const HERE = nodePath.dirname(fileURLToPath(import.meta.url));
 let dbModule = null;
@@ -551,11 +570,12 @@ const COMMANDS = {
   },
 
   import: {
-    summary: 'fold a claude.ai export into the vault',
-    usage: 'arca import <dir-with-export-zips> [options]',
+    summary: 'fold a claude.ai or ChatGPT export into the vault',
+    usage: 'arca import <export.zip|export-dir> [options]',
     detail: [
-      'Point it at the directory your claude.ai data export landed in. Safe to',
-      'run again: a conversation that has not changed is left alone.',
+      'A claude.ai export arrives as a directory of zips; a ChatGPT export as',
+      'one zip. Both land in the vault as JSONL transcripts. Safe to run again:',
+      'a conversation that has not changed is left alone.',
     ],
     flags: {
       'dry-run': F.dryRun,
@@ -564,8 +584,9 @@ const COMMANDS = {
     examples: ['arca import ~/Downloads --dry-run'],
     async run({ flags, positional }) {
       const src = positional[0];
-      if (!src) fail('import needs the directory holding the export zips');
-      const { runImport } = await lazy.importer();
+      if (!src) fail('import needs the export zip or the directory holding the export');
+      const kind = await exportKind(src);
+      const { runImport } = await (kind === 'chatgpt' ? lazy.chatgptImporter() : lazy.importer());
       const dryRun = !!flags['dry-run'];
       const s = runImport(src, { dryRun, keepTemp: !!flags['keep-temp'] });
       const tag = dryRun ? '[dry-run] ' : '';

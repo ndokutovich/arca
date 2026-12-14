@@ -32,79 +32,14 @@ import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { StringDecoder } from 'string_decoder';
 import { slug, line as transcriptLine, messageText, messageToolCalls, writeConversation, newStats }
   from './lib/transcript-write.js';
+import { streamArrayObjects } from './lib/json-stream.js';
 import { vaultDir } from './lib/transcripts.js';
 
 const SOURCE = 'claude_ai';
 
 const NL = String.fromCharCode(10);
-const BRACE_OPEN = 123;   // {
-const BRACE_CLOSE = 125;  // }
-const QUOTE = 34;         // "
-const BACKSLASH = 92;
-
-/**
- * Yield each top-level object of a JSON array file without holding the whole
- * document in memory. conversations.json is 150MB; JSON.parse on it costs well
- * over a gigabyte of heap.
- */
-function* streamArrayObjects(filePath) {
-  const decoder = new StringDecoder('utf8');   // chunk boundaries split UTF-8
-  const fd = fs.openSync(filePath, 'r');
-  const chunk = Buffer.alloc(1 << 20);
-  let buf = '';
-  let scanned = 0;        // brace state already applied up to here — never re-scan
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  let escaped = false;
-
-  try {
-    for (;;) {
-      const read = fs.readSync(fd, chunk, 0, chunk.length, null);
-      if (read === 0) break;
-      buf += decoder.write(chunk.subarray(0, read));
-
-      for (let i = scanned; i < buf.length; i++) {
-        const c = buf.charCodeAt(i);
-        if (inString) {
-          if (escaped) escaped = false;
-          else if (c === BACKSLASH) escaped = true;
-          else if (c === QUOTE) inString = false;
-          continue;
-        }
-        if (c === QUOTE) { inString = true; continue; }
-        if (c === BRACE_OPEN) {
-          if (depth === 0) start = i;
-          depth++;
-        } else if (c === BRACE_CLOSE) {
-          depth--;
-          if (depth === 0 && start !== -1) {
-            yield JSON.parse(buf.slice(start, i + 1));
-            buf = buf.slice(i + 1);
-            i = -1;
-            scanned = 0;
-            start = -1;
-          }
-        }
-      }
-      scanned = buf.length;
-      // Between objects nothing but separators is left; drop it so the buffer
-      // never grows past a single conversation.
-      if (depth === 0) { buf = ''; scanned = 0; }
-    }
-    // A file cut short mid-array leaves the scanner inside an object or a
-    // string. Reporting that as a clean import silently drops the conversation
-    // it stopped in — and every one after it, if the truncation is early.
-    if (depth !== 0 || inString) {
-      throw new Error(`${filePath} ends inside a JSON value — the export looks truncated`);
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-}
 
 // Same shape as every other source; only the tag differs.
 const line = (role, text, ts, sessionId) =>

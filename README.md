@@ -477,6 +477,27 @@ distinguishable.
 Claude Desktop and Cowork keep no conversation store on disk — only logs — so the
 export is the only channel for those, and it already covers them.
 
+## Importing ChatGPT history
+
+A ChatGPT data export is one zip. Point `arca import` at the zip itself (or at a
+directory extracted from it):
+
+```bash
+arca import /path/to/<hash>-2026-12-13-....zip
+```
+
+ChatGPT stores a conversation as a tree, not a list — editing a prompt forks it and
+`mapping` keeps both branches, with `current_node` marking the one on screen. The
+importer walks `current_node` back through `parent` to the root, so the transcript is
+the branch as it was left; edited-away branches are not written. Conversations land in
+`chatgpt-web/<conversation-id>.jsonl` with `source = 'chatgpt'`. Image attachments in
+`multimodal_text` become `[image: <original name>]` markers named from
+`conversation_asset_file_names.json`; `thoughts` and the "Worked for 4s"
+`reasoning_recap` lines are interface, not conversation, and are dropped. Re-running
+on a fresh export only writes what changed. `arca import` picks the importer from the
+path — one zip is ChatGPT, a directory of zips is claude.ai — and an extracted
+directory is told apart by the shape of its `conversations.json`.
+
 ## It reads more than English
 
 The layers that classify and extract work on Russian as well as English, because
